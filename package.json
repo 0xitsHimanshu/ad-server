@@ -1,0 +1,17 @@
+{
+  "name": "dsp-ad-server",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @dsp/shared && npm run build -w @dsp/control-plane && npm run build -w @dsp/bidder",
+    "dev": "npm run dev -w @dsp/control-plane",
+    "dev:bidder": "npm run dev -w @dsp/bidder"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0"
+  }
+}

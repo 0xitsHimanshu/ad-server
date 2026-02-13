@@ -1,0 +1,555 @@
+{
+  "info": {
+    "_postman_id": "e1a1f18d-3f2a-43af-bd72-0e8d13f66f77",
+    "name": "DSP Local Verification",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Systematic verification for control-plane and bidder services"
+  },
+  "variable": [
+    { "key": "controlPlaneBaseUrl", "value": "http://localhost:8080" },
+    { "key": "bidderBaseUrl", "value": "http://localhost:8090" },
+    { "key": "adminEmail", "value": "admin@dsp.local" },
+    { "key": "adminPassword", "value": "admin123" },
+    { "key": "advertiserEmail", "value": "advertiser@dsp.local" },
+    { "key": "advertiserPassword", "value": "advertiser123" },
+    { "key": "advertiserId", "value": "user_adv_1" },
+    { "key": "fromTs", "value": "2026-01-01T00:00:00.000Z" },
+    { "key": "toTs", "value": "2027-01-01T00:00:00.000Z" }
+  ],
+  "item": [
+    {
+      "name": "01 Health - Control Plane",
+      "request": {
+        "method": "GET",
+        "url": "{{controlPlaneBaseUrl}}/healthz"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.test('service is control-plane', function () { pm.expect(body.service).to.eql('control-plane'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Health - Bidder",
+      "request": {
+        "method": "GET",
+        "url": "{{bidderBaseUrl}}/healthz"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.test('service is bidder', function () { pm.expect(body.service).to.eql('bidder'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Login - Admin",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.collectionVariables.set('adminToken', body.accessToken);",
+              "pm.test('admin token present', function () { pm.expect(body.accessToken).to.be.a('string').and.not.empty; });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Login - Advertiser",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{advertiserEmail}}\",\n  \"password\": \"{{advertiserPassword}}\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.collectionVariables.set('advertiserToken', body.accessToken);",
+              "pm.test('advertiser token present', function () { pm.expect(body.accessToken).to.be.a('string').and.not.empty; });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Create Campaign",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{advertiserToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"advertiserId\": \"{{advertiserId}}\",\n  \"name\": \"Summer Promo 2026\",\n  \"objective\": \"Conversions\",\n  \"dailyBudgetMicros\": 100000000,\n  \"totalBudgetMicros\": 1000000000,\n  \"startAt\": \"2026-02-13T00:00:00.000Z\",\n  \"endAt\": \"2026-12-31T00:00:00.000Z\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/campaigns"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', function () { pm.response.to.have.status(201); });",
+              "var body = pm.response.json();",
+              "pm.collectionVariables.set('campaignId', body.id);",
+              "pm.test('campaignId saved', function () { pm.expect(body.id).to.match(/^cmp_/); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Create Ad Group",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{advertiserToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"campaignId\": \"{{campaignId}}\",\n  \"name\": \"US Mobile Audience\",\n  \"bidStrategy\": \"CPC\",\n  \"bidAmountMicros\": 1200000,\n  \"targeting\": {\n    \"countries\": [\"US\"],\n    \"devices\": [\"mobile\"],\n    \"audienceSegments\": [\"segment-shoppers\"]\n  }\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/ad-groups"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', function () { pm.response.to.have.status(201); });",
+              "var body = pm.response.json();",
+              "pm.collectionVariables.set('adGroupId', body.id);",
+              "pm.test('adGroupId saved', function () { pm.expect(body.id).to.match(/^ag_/); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Create Creative",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{advertiserToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"adGroupId\": \"{{adGroupId}}\",\n  \"name\": \"Creative A\",\n  \"type\": \"banner\",\n  \"destinationUrl\": \"https://example.com/landing\",\n  \"assetUrl\": \"https://cdn.example.com/assets/banner-a.jpg\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/creatives"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', function () { pm.response.to.have.status(201); });",
+              "var body = pm.response.json();",
+              "pm.collectionVariables.set('creativeId', body.id);",
+              "pm.test('creativeId saved', function () { pm.expect(body.id).to.match(/^cr_/); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Create UTM Template",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{advertiserToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"advertiserId\": \"{{advertiserId}}\",\n  \"source\": \"dsp\",\n  \"medium\": \"cpc\",\n  \"campaign\": \"summer_promo_2026\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/utm-templates"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 201', function () { pm.response.to.have.status(201); });",
+              "var body = pm.response.json();",
+              "pm.collectionVariables.set('utmTemplateId', body.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Generate UTM Link",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{advertiserToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"templateId\": \"{{utmTemplateId}}\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/creatives/{{creativeId}}/utm-link"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.collectionVariables.set('generatedUrl', body.generatedUrl);",
+              "pm.test('utm_source exists', function () { pm.expect(body.generatedUrl).to.include('utm_source='); });",
+              "pm.test('utm_medium exists', function () { pm.expect(body.generatedUrl).to.include('utm_medium='); });",
+              "pm.test('utm_campaign exists', function () { pm.expect(body.generatedUrl).to.include('utm_campaign='); });",
+              "pm.test('utm_content exists', function () { pm.expect(body.generatedUrl).to.include('utm_content='); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Tracking Event - Impression",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventType\": \"impression\",\n  \"timestamp\": \"2026-02-13T10:00:00.000Z\",\n  \"requestId\": \"req_impression_1\",\n  \"campaignId\": \"{{campaignId}}\",\n  \"adGroupId\": \"{{adGroupId}}\",\n  \"creativeId\": \"{{creativeId}}\",\n  \"costMicros\": 1000\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/tracking/events"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 202', function () { pm.response.to.have.status(202); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Tracking Event - Click",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventType\": \"click\",\n  \"timestamp\": \"2026-02-13T10:00:10.000Z\",\n  \"requestId\": \"req_click_1\",\n  \"campaignId\": \"{{campaignId}}\",\n  \"adGroupId\": \"{{adGroupId}}\",\n  \"creativeId\": \"{{creativeId}}\",\n  \"costMicros\": 1500\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/tracking/events"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 202', function () { pm.response.to.have.status(202); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Tracking Event - Conversion",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"eventType\": \"conversion\",\n  \"timestamp\": \"2026-02-13T10:00:20.000Z\",\n  \"requestId\": \"req_conversion_1\",\n  \"campaignId\": \"{{campaignId}}\",\n  \"adGroupId\": \"{{adGroupId}}\",\n  \"creativeId\": \"{{creativeId}}\",\n  \"costMicros\": 1000,\n  \"revenueMicros\": 5000\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/tracking/events"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 202', function () { pm.response.to.have.status(202); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Report Summary",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{advertiserToken}}" }
+        ],
+        "url": "{{controlPlaneBaseUrl}}/v1/reports/summary?campaignId={{campaignId}}&from={{fromTs}}&to={{toTs}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.test('has key metrics', function () {",
+              "  pm.expect(body).to.have.property('impressions');",
+              "  pm.expect(body).to.have.property('clicks');",
+              "  pm.expect(body).to.have.property('conversions');",
+              "  pm.expect(body).to.have.property('ctr');",
+              "  pm.expect(body).to.have.property('cpaMicros');",
+              "  pm.expect(body).to.have.property('roas');",
+              "});",
+              "pm.test('metrics reflect events', function () {",
+              "  pm.expect(body.impressions).to.be.at.least(1);",
+              "  pm.expect(body.clicks).to.be.at.least(1);",
+              "  pm.expect(body.conversions).to.be.at.least(1);",
+              "  pm.expect(body.ctr).to.be.above(0);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Push Campaign to SSP (Admin)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"campaignId\": \"{{campaignId}}\",\n  \"sspName\": \"demo-ssp\",\n  \"endpointUrl\": \"https://ssp.example.com/campaigns\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/ssps/push-campaign"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 202', function () { pm.response.to.have.status(202); });",
+              "var body = pm.response.json();",
+              "pm.test('queued is true', function () { pm.expect(body.queued).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 OpenRTB Bid",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"auction_1\",\n  \"imp\": [{\"id\": \"imp_1\", \"bidfloor\": 1.0}],\n  \"device\": {\"geo\": {\"country\": \"USA\"}},\n  \"user\": {\"id\": \"user_abc\"}\n}"
+        },
+        "url": "{{bidderBaseUrl}}/openrtb/bid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.test('seatbid structure exists', function () { pm.expect(body.seatbid[0].bid[0]).to.exist; });",
+              "var bid = body.seatbid[0].bid[0];",
+              "pm.collectionVariables.set('bidId', bid.id);",
+              "pm.collectionVariables.set('bidPrice', String(bid.price));",
+              "pm.test('nurl exists', function () { pm.expect(bid.nurl).to.be.a('string').and.not.empty; });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Win Notification",
+      "request": {
+        "method": "GET",
+        "url": "{{bidderBaseUrl}}/win?bidid={{bidId}}&price={{bidPrice}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 200', function () { pm.response.to.have.status(200); });",
+              "var body = pm.response.json();",
+              "pm.test('ok true', function () { pm.expect(body.ok).to.eql(true); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Negative - Invalid Login",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"wrong-password\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/auth/login"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 401', function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Negative - Create Campaign Without Token",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"advertiserId\": \"{{advertiserId}}\",\n  \"name\": \"Unauthorized Campaign\",\n  \"objective\": \"Conversions\",\n  \"dailyBudgetMicros\": 100000000,\n  \"totalBudgetMicros\": 1000000000,\n  \"startAt\": \"2026-02-13T00:00:00.000Z\",\n  \"endAt\": \"2026-12-31T00:00:00.000Z\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/campaigns"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 401', function () { pm.response.to.have.status(401); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 Negative - SSP Push With Advertiser Token",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{advertiserToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"campaignId\": \"{{campaignId}}\",\n  \"sspName\": \"demo-ssp\",\n  \"endpointUrl\": \"https://ssp.example.com/campaigns\"\n}"
+        },
+        "url": "{{controlPlaneBaseUrl}}/v1/ssps/push-campaign"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 403', function () { pm.response.to.have.status(403); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 Negative - OpenRTB Empty imp",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"auction_invalid\",\n  \"imp\": []\n}"
+        },
+        "url": "{{bidderBaseUrl}}/openrtb/bid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('status 400', function () { pm.response.to.have.status(400); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
